@@ -1,67 +1,47 @@
-# Campus Placement Intelligence - Frontend Dashboard
+# Campus Placement Intelligence - Java Full Stack Frontend
 
-A modern, responsive, high-performance web dashboard built with **React 18**, **Vite**, **Tailwind CSS**, **Recharts**, and **Lucide Icons** designed for campus placement officers, corporate recruiters, and students.
+A modern, high-performance **React 18 + Vite + Tailwind CSS** dashboard powered by a **Java 21 + Spring Boot 3.4** backend for campus placement officers, recruiters, and students.
 
 ---
 
-## Key Modules & Features
+## Key Modules & Advanced Features
 
 1. **Executive Placement Overview & KPIs**:
-   - Total Enrolled Students, Conversion Rate %, Cohort Average CGPA, and Active Drive count.
-   - Interactive charts: Department-wise placement status, CGPA distribution histogram, Backlog proportions, and top technical skills cloud.
+   - Total Enrolled Students, Conversion Rate %, Cohort Average CGPA, Highest Package (LPA), and Active Drive count.
+   - Interactive Recharts analytics + **Placement Readiness Leaderboard (Top 10)** + **Top Corporate Drives Funnel**.
 
 2. **Placement Screening & Eligibility Engine**:
-   - Dynamic multi-criteria sliders: Minimum CGPA, 10th & 12th marks, active & history backlogs, branch relevance, and gender diversity filters.
-   - Pre-configured corporate presets (Google, Microsoft, Amazon, Qualcomm, Deloitte, TCS Digital, etc.) or custom thresholds.
-   - Live candidate pool evaluation with instant status indicators and exact disqualification diagnosis.
-   - Instant export to formatted **Excel (.xlsx)** and **CSV**.
+   - Debounced real-time multi-criteria screening (CGPA, 10th & 12th marks, active & historical backlogs, branches, gender, skills).
+   - Corporate presets + one-click styled **Excel (.xlsx)** and **CSV** exports via Apache POI & Commons CSV.
 
-3. **Corporate Recruitment Drives Portal**:
-   - Cards categorized by tier (*Super Dream*, *Dream*, *Core*).
-   - Package (CTC), cutoffs, deadlines, and one-click direct screening button.
+3. **Hiring Pipeline & Drive Management**:
+   - Full CRUD for Corporate Recruitment Drives (*Super Dream*, *Dream*, *Core*).
+   - Interactive **Hiring Pipeline Stage Selector** (`Applied` -> `Shortlisted` -> `Interview Scheduled` -> `Selected` -> `Rejected`) with automatic student placement status sync.
 
-4. **Student Master Directory & Profiles**:
-   - Searchable, filterable student roster.
-   - Deep-dive student modal with academic history, skills, readiness score, and corporate drive clearance checks.
+4. **Student Portal & 5-Pillar Readiness Breakdown**:
+   - Cohort Rank & Percentile badge, 5-pillar Readiness Score breakdown, drive registration/withdrawal, and live **What-If Career Simulator**.
 
-5. **AI Skill Gap & Readiness Simulator**:
-   - Select any student and corporate drive to visualize match score, matched skills vs missing skills, and tailored preparation roadmaps.
-
-6. **Cohort Bulk Import**:
-   - Drag-and-drop CSV / Excel uploader with sample template download.
+5. **Student Master Directory & Cohort Bulk Import**:
+   - Search, filter, create, edit, delete, and export students, plus drag-and-drop CSV/Excel bulk ingestion.
 
 ---
 
 ## Local Setup & Development
 
-### 1. Install Node Dependencies
 ```bash
 npm install
+npm run dev
 ```
 
-### 2. Configure Environment (Optional)
-Create `.env` file or use default:
+Configure backend URL in `.env` (defaults to `http://localhost:8000/api`):
 ```env
 VITE_API_URL=http://localhost:8000/api
 ```
-
-### 3. Start Development Server
-```bash
-npm run dev
-```
-The app will run locally at `http://localhost:5173`.
 
 ---
 
 ## Deploying to Vercel
 
-1. Push this repository to GitHub: `https://github.com/sanghavimaganti/Campus-Placement-Intelligence_frontend.git`.
-2. Go to [Vercel](https://vercel.com) and click **Add New Project**.
-3. Import this repository.
-4. Configure Project Settings:
-   - **Framework Preset**: `Vite`
-   - **Build Command**: `npm run build`
-   - **Output Directory**: `dist`
-5. Add Environment Variable:
-   - `VITE_API_URL`: `<your-deployed-render-backend-url>/api` (e.g. `https://campus-placement-backend.onrender.com/api`)
-6. Click **Deploy**.
+1. Connect `https://github.com/sanghavimaganti/Campus-Placement-Intelligence_frontend` in [Vercel](https://vercel.com).
+2. Framework Preset: **Vite** (`npm run build` -> `dist`).
+3. Set Environment Variable `VITE_API_URL` to your deployed Java Spring Boot backend `/api` URL.

@@ -127,9 +127,12 @@ export default function EligibilityScreener({ companies, onSelectStudent, presel
     }
   };
 
-  // Run automatically on first load or when key criteria changes
+  // Debounce automatic evaluation when criteria sliders or filters change
   useEffect(() => {
-    runEvaluation();
+    const timer = setTimeout(() => {
+      runEvaluation();
+    }, 200);
+    return () => clearTimeout(timer);
   }, [minCgpa, minTenth, minTwelfth, maxActiveBacklogs, maxHistoryBacklogs, selectedBranches, genderFilter, requiredSkills, selectedCompanyId]);
 
   const handleExport = async (format) => {

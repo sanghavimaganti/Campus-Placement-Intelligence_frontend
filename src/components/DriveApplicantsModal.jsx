@@ -1,23 +1,45 @@
 import React, { useEffect, useState } from 'react';
-import { X, Users, Building2, CheckCircle2, Award, Calendar, Search } from 'lucide-react';
-import { getCompanyApplicants } from '../api/client';
+import { X, Users, Search, CheckCircle2, AlertCircle } from 'lucide-react';
+import { getCompanyApplicants, updateApplicationStatus } from '../api/client';
 
-export default function DriveApplicantsModal({ companyId, onClose, onSelectStudent }) {
+const PIPELINE_STAGES = ['Applied', 'Shortlisted', 'Interview Scheduled', 'Selected', 'Rejected'];
+
+export default function DriveApplicantsModal({ companyId, onClose, onSelectStudent, onStatusUpdated }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [updatingId, setUpdatingId] = useState(null);
+  const [feedback, setFeedback] = useState(null);
+
+  const loadApplicants = () => {
+    if (!companyId) return;
+    setLoading(true);
+    getCompanyApplicants(companyId)
+      .then((res) => setData(res))
+      .catch((err) => console.error(err))
+      .finally(() => setLoading(false));
+  };
 
   useEffect(() => {
-    if (companyId) {
-      setLoading(true);
-      getCompanyApplicants(companyId)
-        .then((res) => setData(res))
-        .catch((err) => console.error(err))
-        .finally(() => setLoading(false));
-    }
+    loadApplicants();
   }, [companyId]);
 
   if (!companyId) return null;
+
+  const handleStageChange = async (applicationId, newStatus) => {
+    setUpdatingId(applicationId);
+    setFeedback(null);
+    try {
+      await updateApplicationStatus(applicationId, newStatus, `Updated to ${newStatus} by TPO`);
+      setFeedback({ type: 'success', message: `Applicant status updated to ${newStatus}.` });
+      loadApplicants();
+      if (onStatusUpdated) onStatusUpdated();
+    } catch (err) {
+      setFeedback({ type: 'error', message: err.response?.data?.detail || 'Failed to update status' });
+    } finally {
+      setUpdatingId(null);
+    }
+  };
 
   const applicants = (data?.applicants || []).filter((a) => {
     if (!searchTerm) return true;
@@ -25,9 +47,24 @@ export default function DriveApplicantsModal({ companyId, onClose, onSelectStude
     return a.name.toLowerCase().includes(term) || a.roll_number.toLowerCase().includes(term);
   });
 
+  const getStatusStyle = (status) => {
+    switch (status) {
+      case 'Selected':
+        return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+      case 'Interview Scheduled':
+        return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+      case 'Shortlisted':
+        return 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+      case 'Rejected':
+        return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+      default:
+        return 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30';
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-hidden shadow-2xl flex flex-col">
+      <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-5xl max-h-[90vh] overflow-hidden shadow-2xl flex flex-col">
         {/* Header */}
         <div className="p-6 border-b border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -41,7 +78,7 @@ export default function DriveApplicantsModal({ companyId, onClose, onSelectStude
                   {data?.total_applicants || 0} Registered
                 </span>
               </h3>
-              <p className="text-xs text-slate-400">{data?.role} • Campus Recruitment Drive</p>
+              <p className="text-xs text-slate-400">{data?.role} • Manage Hiring Pipeline Stages</p>
             </div>
           </div>
           <button
@@ -53,7 +90,7 @@ export default function DriveApplicantsModal({ companyId, onClose, onSelectStude
         </div>
 
         {/* Filter bar */}
-        <div className="p-4 bg-slate-950/40 border-b border-slate-800 flex items-center justify-between gap-4">
+        <div className="p-4 bg-slate-950/40 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
           <div className="relative w-72">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -64,6 +101,17 @@ export default function DriveApplicantsModal({ companyId, onClose, onSelectStude
               className="w-full bg-slate-800 text-xs pl-9 pr-3 py-2 rounded-xl border border-slate-700 text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500"
             />
           </div>
+
+          {feedback && (
+            <div className={`px-3 py-1.5 rounded-xl text-xs flex items-center gap-1.5 border ${
+              feedback.type === 'success'
+                ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-300'
+                : 'bg-rose-950/40 border-rose-500/30 text-rose-300'
+            }`}>
+              {feedback.type === 'success' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
+              <span>{feedback.message}</span>
+            </div>
+          )}
         </div>
 
         {/* Table of Applicants */}
@@ -78,11 +126,10 @@ export default function DriveApplicantsModal({ companyId, onClose, onSelectStude
                 <tr>
                   <th className="px-4 py-3">Roll No</th>
                   <th className="px-4 py-3">Student Name</th>
-                  <th className="px-4 py-3">Department</th>
+                  <th className="px-4 py-3">Dept</th>
                   <th className="px-4 py-3">CGPA</th>
-                  <th className="px-4 py-3">Backlogs</th>
-                  <th className="px-4 py-3">Readiness Score</th>
-                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Readiness</th>
+                  <th className="px-4 py-3">Hiring Pipeline Stage</th>
                   <th className="px-4 py-3">Applied At</th>
                 </tr>
               </thead>
@@ -90,9 +137,7 @@ export default function DriveApplicantsModal({ companyId, onClose, onSelectStude
                 {applicants.map((a) => (
                   <tr
                     key={a.application_id}
-                    onClick={() => {
-                      onSelectStudent(a.student_id);
-                    }}
+                    onClick={() => onSelectStudent(a.student_id)}
                     className="hover:bg-slate-800/40 cursor-pointer transition-colors"
                   >
                     <td className="px-4 py-3 font-mono text-slate-200">{a.roll_number}</td>
@@ -102,23 +147,21 @@ export default function DriveApplicantsModal({ companyId, onClose, onSelectStude
                         {a.department}
                       </span>
                     </td>
-                    <td className="px-4 py-3 font-bold text-slate-100">{a.cgpa.toFixed(2)}</td>
-                    <td className="px-4 py-3">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
-                        a.active_backlogs > 0 ? 'text-rose-400 bg-rose-500/10' : 'text-slate-400'
-                      }`}>
-                        {a.active_backlogs}
-                      </span>
-                    </td>
+                    <td className="px-4 py-3 font-bold text-slate-100">{Number(a.cgpa).toFixed(2)}</td>
                     <td className="px-4 py-3 font-bold text-indigo-400">{a.readiness_score} / 100</td>
-                    <td className="px-4 py-3">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                        a.status === 'Selected'
-                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                          : 'bg-indigo-500/10 text-indigo-300 border border-indigo-500/20'
-                      }`}>
-                        {a.status}
-                      </span>
+                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                      <select
+                        value={a.status}
+                        disabled={updatingId === a.application_id}
+                        onChange={(e) => handleStageChange(a.application_id, e.target.value)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border focus:outline-none cursor-pointer ${getStatusStyle(a.status)}`}
+                      >
+                        {PIPELINE_STAGES.map((stage) => (
+                          <option key={stage} value={stage} className="bg-slate-900 text-slate-200">
+                            {stage}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td className="px-4 py-3 text-slate-500">{a.applied_at || 'Recently'}</td>
                   </tr>

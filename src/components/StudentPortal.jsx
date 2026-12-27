@@ -1,34 +1,34 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  GraduationCap, 
-  Briefcase, 
-  CheckCircle, 
-  XCircle, 
-  Sparkles, 
-  Clock, 
-  Send, 
-  Building2, 
-  AlertTriangle, 
-  ArrowUpRight, 
-  Layers,
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  CheckCircle,
+  Sparkles,
+  Clock,
+  Send,
+  Building2,
+  AlertTriangle,
   Award,
-  Zap,
-  TrendingUp,
-  Edit3
+  Edit3,
+  Trash2,
+  Trophy,
+  Target
 } from 'lucide-react';
-import { 
-  getStudentDetail, 
-  getStudentApplications, 
-  applyToDrive, 
-  runWhatIfSimulation 
+import {
+  getStudentDetail,
+  getStudentApplications,
+  getStudentInsights,
+  applyToDrive,
+  withdrawApplication,
+  runWhatIfSimulation
 } from '../api/client';
 import EditStudentModal from './EditStudentModal';
 
-export default function StudentPortal({ currentUser, companies, onNavigateToSimulator, onStudentUpdated }) {
+export default function StudentPortal({ currentUser, onStudentUpdated }) {
   const [studentData, setStudentData] = useState(null);
   const [applications, setApplications] = useState([]);
+  const [insights, setInsights] = useState(null);
   const [loading, setLoading] = useState(true);
   const [applyingId, setApplyingId] = useState(null);
+  const [withdrawingId, setWithdrawingId] = useState(null);
   const [applyFeedback, setApplyFeedback] = useState(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
@@ -36,23 +36,23 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
   const [simCgpa, setSimCgpa] = useState(8.5);
   const [simBacklogs, setSimBacklogs] = useState(0);
   const [selectedAddSkills, setSelectedAddSkills] = useState(['Docker', 'AWS']);
-  const [simProjects, setSimProjects] = useState(1);
+  const [simProjects] = useState(1);
   const [whatIfResult, setWhatIfResult] = useState(null);
-  const [simLoading, setSimLoading] = useState(false);
 
   const POPULAR_SKILLS = ['AWS', 'Docker', 'Kubernetes', 'React', 'TensorFlow', 'Spring Boot', 'System Design'];
-
   const studentId = currentUser?.student_id || 1;
 
   const loadStudentInfo = async () => {
     setLoading(true);
     try {
-      const [detail, apps] = await Promise.all([
+      const [detail, apps, ins] = await Promise.all([
         getStudentDetail(studentId),
         getStudentApplications(studentId).catch(() => []),
+        getStudentInsights(studentId).catch(() => null),
       ]);
       setStudentData(detail);
       setApplications(apps);
+      setInsights(ins);
       setSimCgpa(detail.cgpa);
       setSimBacklogs(detail.active_backlogs);
     } catch (err) {
@@ -86,6 +86,26 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
     }
   };
 
+  const handleWithdraw = async (applicationId, companyName) => {
+    setWithdrawingId(applicationId);
+    setApplyFeedback(null);
+    try {
+      await withdrawApplication(applicationId);
+      setApplyFeedback({
+        type: 'success',
+        message: `Withdrew application for ${companyName}.`,
+      });
+      loadStudentInfo();
+    } catch (err) {
+      setApplyFeedback({
+        type: 'error',
+        message: err.response?.data?.detail || 'Failed to withdraw application',
+      });
+    } finally {
+      setWithdrawingId(null);
+    }
+  };
+
   const handleUpdateSuccess = (updatedStudent) => {
     setStudentData((prev) => ({
       ...prev,
@@ -104,29 +124,25 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
     loadStudentInfo();
   };
 
-  const handleSimulate = async () => {
-    setSimLoading(true);
-    try {
-      const res = await runWhatIfSimulation({
-        student_id: studentId,
-        simulated_cgpa: parseFloat(simCgpa),
-        simulated_active_backlogs: parseInt(simBacklogs),
-        additional_skills: selectedAddSkills,
-        additional_projects: parseInt(simProjects),
-      });
-      setWhatIfResult(res);
-    } catch (err) {
-      console.error('Simulation error:', err);
-    } finally {
-      setSimLoading(false);
-    }
-  };
-
+  // Debounced What-If simulation
   useEffect(() => {
-    if (studentData) {
-      handleSimulate();
-    }
-  }, [simCgpa, simBacklogs, selectedAddSkills, simProjects, studentData]);
+    if (!studentData) return;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await runWhatIfSimulation({
+          student_id: studentId,
+          simulated_cgpa: parseFloat(simCgpa),
+          simulated_active_backlogs: parseInt(simBacklogs),
+          additional_skills: selectedAddSkills,
+          additional_projects: parseInt(simProjects),
+        });
+        setWhatIfResult(res);
+      } catch (err) {
+        console.error('Simulation error:', err);
+      }
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [simCgpa, simBacklogs, selectedAddSkills, simProjects, studentData, studentId]);
 
   const toggleSkill = (skill) => {
     if (selectedAddSkills.includes(skill)) {
@@ -135,6 +151,25 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
       setSelectedAddSkills([...selectedAddSkills, skill]);
     }
   };
+
+  // Fallback pillars computed locally if backend insights endpoint is unavailable
+  const pillars = useMemo(() => {
+    if (insights?.pillars?.length) return insights.pillars;
+    if (!studentData) return [];
+    const cgpaPts = Math.round(((Math.min(Math.max(studentData.cgpa || 0, 0), 10) / 10) * 35) * 10) / 10;
+    const schoolAvg = ((studentData.tenth_percentage || 0) + (studentData.twelfth_percentage || 0)) / 2;
+    const schoolPts = Math.round(((Math.min(Math.max(schoolAvg, 0), 100) / 100) * 15) * 10) / 10;
+    const projPts = Math.min(studentData.projects_count || 0, 3) * 5;
+    const internPts = Math.min(studentData.internships_count || 0, 2) * 10;
+    const certPts = Math.min(studentData.certifications_count || 0, 3) * 5;
+    return [
+      { pillar: 'CGPA Weightage', score: cgpaPts, max_score: 35, tip: 'Target 8.5+ CGPA for Super Dream drives' },
+      { pillar: '10th & 12th Foundation', score: schoolPts, max_score: 15, tip: 'High school consistency' },
+      { pillar: 'Portfolio Projects', score: projPts, max_score: 15, tip: 'Build up to 3 impactful projects (+5 pts each)' },
+      { pillar: 'Internships', score: internPts, max_score: 20, tip: 'Complete 2 internships for full 20 pts' },
+      { pillar: 'Certifications', score: certPts, max_score: 15, tip: 'Earn verified cloud/tech certs (+5 pts each)' },
+    ];
+  }, [insights, studentData]);
 
   if (loading) {
     return (
@@ -157,13 +192,19 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
               {studentData?.department}
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
                   Welcome, {studentData?.name}
                 </h1>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono">
                   {studentData?.roll_number}
                 </span>
+                {insights?.cohort_rank && (
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                    <Trophy className="w-3 h-3" />
+                    Rank #{insights.cohort_rank} / {insights.total_students} ({insights.percentile}%ile)
+                  </span>
+                )}
               </div>
               <p className="text-xs text-slate-300 mt-1">
                 Department of {studentData?.department} Engineering • Class of 2026 • Campus Placement Candidate
@@ -189,7 +230,7 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
             </div>
           </div>
 
-          {/* Placement Readiness Badge & Update Button */}
+          {/* Placement Readiness Badge */}
           <div className="flex flex-col items-center md:items-end justify-center gap-2.5">
             <div className="bg-slate-950/50 p-4 rounded-2xl border border-slate-800 text-center md:text-right w-full sm:w-auto">
               <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Placement Readiness</span>
@@ -223,14 +264,14 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 text-center">
           <p className="text-xs text-slate-400 font-medium">Cumulative CGPA</p>
-          <p className="text-2xl font-bold text-white mt-1">{studentData?.cgpa.toFixed(2)}</p>
+          <p className="text-2xl font-bold text-white mt-1">{Number(studentData?.cgpa || 0).toFixed(2)}</p>
           <p className="text-[10px] text-slate-500 mt-0.5">Scale of 10.0</p>
         </div>
 
         <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 text-center">
           <p className="text-xs text-slate-400 font-medium">10th / 12th Grades</p>
           <p className="text-2xl font-bold text-slate-200 mt-1">
-            {studentData?.tenth_percentage.toFixed(0)}% / {studentData?.twelfth_percentage.toFixed(0)}%
+            {Number(studentData?.tenth_percentage || 0).toFixed(0)}% / {Number(studentData?.twelfth_percentage || 0).toFixed(0)}%
           </p>
           <p className="text-[10px] text-slate-500 mt-0.5">High School Academics</p>
         </div>
@@ -251,6 +292,43 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
           <p className="text-[10px] text-slate-500 mt-0.5">Active applications</p>
         </div>
       </div>
+
+      {/* 5-Pillar Readiness Score Breakdown */}
+      {pillars.length > 0 && (
+        <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 backdrop-blur-sm shadow-xl">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-base font-bold text-white flex items-center gap-2">
+                <Target className="w-4 h-4 text-emerald-400" />
+                Readiness Score Pillar Breakdown
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                How your {studentData?.readiness_score}/100 placement score is weighted across 5 core dimensions
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {pillars.map((p) => {
+              const pct = Math.min(100, Math.round((p.score / p.max_score) * 100));
+              return (
+                <div key={p.pillar} className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-slate-200">{p.pillar}</span>
+                    <span className="text-xs font-extrabold text-indigo-400">{p.score}/{p.max_score}</span>
+                  </div>
+                  <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                    <div
+                      className="bg-gradient-to-r from-indigo-500 to-emerald-400 h-1.5 rounded-full"
+                      style={{ width: `${pct}%` }}
+                    ></div>
+                  </div>
+                  <p className="text-[10px] text-slate-400 leading-snug">{p.tip}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Feedback Banner */}
       {applyFeedback && (
@@ -293,7 +371,6 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
               </div>
             </div>
 
-            {/* Drives List */}
             <div className="space-y-3">
               {(studentData?.eligible_drives || []).map((drive) => {
                 const isApplied = appliedDriveIds.includes(drive.drive_id);
@@ -303,7 +380,7 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
                     className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                   >
                     <div>
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2.5 flex-wrap">
                         <span className="text-base font-bold text-white">{drive.company_name}</span>
                         <span className="text-xs text-slate-400">• {drive.role}</span>
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
@@ -333,7 +410,6 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
                       )}
                     </div>
 
-                    {/* Action Button */}
                     <div className="flex items-center gap-3 self-end sm:self-center">
                       {isApplied ? (
                         <span className="px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-xs font-bold flex items-center gap-1.5">
@@ -362,7 +438,7 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
           </div>
         </div>
 
-        {/* Right Column: Applications Tracker & Timeline */}
+        {/* Right Column: Applications Tracker */}
         <div className="space-y-6">
           <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 backdrop-blur-sm shadow-xl">
             <h3 className="text-base font-bold text-white flex items-center gap-2 mb-4">
@@ -388,17 +464,37 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-400">{app.role}</p>
+                    {app.notes && (
+                      <p className="text-[10px] text-slate-400 bg-slate-900/70 px-2 py-1 rounded border border-slate-800">
+                        Note: {app.notes}
+                      </p>
+                    )}
                     <div className="flex items-center justify-between pt-1 border-t border-slate-800/80">
                       <span className="text-[10px] text-slate-500">Applied: {app.applied_at}</span>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                        app.status === 'Selected'
-                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
-                          : app.status === 'Interview Scheduled'
-                          ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30'
-                          : 'bg-indigo-500/10 text-indigo-300 border border-indigo-500/20'
-                      }`}>
-                        {app.status}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        {app.status === 'Applied' && (
+                          <button
+                            type="button"
+                            onClick={() => handleWithdraw(app.id, app.company_name)}
+                            disabled={withdrawingId === app.id}
+                            className="p-1 rounded bg-rose-950/40 hover:bg-rose-900/60 text-rose-300 border border-rose-500/20"
+                            title="Withdraw Application"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        )}
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          app.status === 'Selected'
+                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
+                            : app.status === 'Interview Scheduled'
+                            ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30'
+                            : app.status === 'Rejected'
+                            ? 'bg-rose-500/10 text-rose-400 border border-rose-500/30'
+                            : 'bg-indigo-500/10 text-indigo-300 border border-indigo-500/20'
+                        }`}>
+                          {app.status}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -408,7 +504,7 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
         </div>
       </div>
 
-      {/* Advanced Feature: AI What-If Career Simulator */}
+      {/* AI What-If Career Simulator */}
       <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-6 backdrop-blur-sm shadow-xl">
         <div className="flex items-center justify-between pb-6 border-b border-slate-800">
           <div>
@@ -423,9 +519,7 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 pt-6">
-          {/* Controls */}
           <div className="space-y-4">
-            {/* Target CGPA */}
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs">
                 <span className="text-slate-400 font-medium">Simulated Target CGPA:</span>
@@ -442,7 +536,6 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
               />
             </div>
 
-            {/* Backlogs */}
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs">
                 <span className="text-slate-400 font-medium">Simulated Active Backlogs:</span>
@@ -459,7 +552,6 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
               </select>
             </div>
 
-            {/* Skills */}
             <div className="space-y-2">
               <span className="text-xs text-slate-400 font-medium block">Add In-Demand Skills to Learn:</span>
               <div className="flex flex-wrap gap-1.5">
@@ -484,7 +576,6 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
             </div>
           </div>
 
-          {/* Results: Delta & Unlocked Opportunities */}
           <div className="lg:col-span-2 bg-slate-950/60 border border-slate-800/80 rounded-2xl p-6 flex flex-col justify-between">
             {whatIfResult ? (
               <div>
@@ -503,7 +594,6 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
                   </div>
                 </div>
 
-                {/* Unlocked Companies */}
                 <div className="mt-4">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-2">
                     🔓 Unlocked Placement Opportunities ({whatIfResult.unlocked_companies.length}):
@@ -525,7 +615,6 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
                   )}
                 </div>
 
-                {/* AI Insights */}
                 <div className="mt-4 space-y-2">
                   <span className="text-xs font-bold text-slate-300 block">AI Strategic Recommendations:</span>
                   {whatIfResult.insights.map((ins, i) => (
@@ -541,7 +630,6 @@ export default function StudentPortal({ currentUser, companies, onNavigateToSimu
         </div>
       </div>
 
-      {/* Edit Student Profile Details Modal */}
       {isEditModalOpen && (
         <EditStudentModal
           isOpen={isEditModalOpen}

@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { X, Building2, Plus, CheckCircle, AlertCircle } from 'lucide-react';
-import { createCompanyDrive } from '../api/client';
+import React, { useState, useEffect } from 'react';
+import { X, Building2, AlertCircle } from 'lucide-react';
+import { createCompanyDrive, updateCompanyDrive } from '../api/client';
 
-export default function AddCompanyModal({ onClose, onSuccess }) {
+export default function AddCompanyModal({ onClose, onSuccess, initialCompany = null }) {
+  const isEditing = !!initialCompany;
   const [formData, setFormData] = useState({
     company_name: '',
     role: '',
@@ -14,11 +15,32 @@ export default function AddCompanyModal({ onClose, onSuccess }) {
     max_active_backlogs: 0,
     max_history_backlogs: 1,
     eligible_branches: 'CSE,IT,ECE,AIDS',
-    required_skills: 'Python,SQL,Data Structures',
+    required_skills: 'Java,Spring Boot,SQL,Data Structures',
     drive_date: '',
     registration_deadline: '',
     status: 'Upcoming',
   });
+
+  useEffect(() => {
+    if (initialCompany) {
+      setFormData({
+        company_name: initialCompany.company_name || '',
+        role: initialCompany.role || '',
+        tier: initialCompany.tier || 'Dream',
+        package_lpa: initialCompany.package_lpa ?? 8.0,
+        min_cgpa: initialCompany.min_cgpa ?? 7.0,
+        min_tenth_percentage: initialCompany.min_tenth_percentage ?? 60.0,
+        min_twelfth_percentage: initialCompany.min_twelfth_percentage ?? 60.0,
+        max_active_backlogs: initialCompany.max_active_backlogs ?? 0,
+        max_history_backlogs: initialCompany.max_history_backlogs ?? 1,
+        eligible_branches: initialCompany.eligible_branches || 'CSE,IT,ECE,AIDS',
+        required_skills: initialCompany.required_skills || '',
+        drive_date: initialCompany.drive_date || '',
+        registration_deadline: initialCompany.registration_deadline || '',
+        status: initialCompany.status || 'Upcoming',
+      });
+    }
+  }, [initialCompany]);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -32,7 +54,7 @@ export default function AddCompanyModal({ onClose, onSuccess }) {
     setLoading(true);
     setError(null);
     try {
-      await createCompanyDrive({
+      const payload = {
         ...formData,
         package_lpa: parseFloat(formData.package_lpa),
         min_cgpa: parseFloat(formData.min_cgpa),
@@ -40,11 +62,16 @@ export default function AddCompanyModal({ onClose, onSuccess }) {
         min_twelfth_percentage: parseFloat(formData.min_twelfth_percentage),
         max_active_backlogs: parseInt(formData.max_active_backlogs),
         max_history_backlogs: parseInt(formData.max_history_backlogs),
-      });
+      };
+      if (isEditing) {
+        await updateCompanyDrive(initialCompany.id, payload);
+      } else {
+        await createCompanyDrive(payload);
+      }
       onSuccess();
       onClose();
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to create company drive');
+      setError(err.response?.data?.detail || `Failed to ${isEditing ? 'update' : 'create'} company drive`);
     } finally {
       setLoading(false);
     }
@@ -60,7 +87,9 @@ export default function AddCompanyModal({ onClose, onSuccess }) {
               <Building2 className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-white">Create Recruitment Drive</h3>
+              <h3 className="text-lg font-bold text-white">
+                {isEditing ? `Edit Drive: ${initialCompany.company_name}` : 'Create Recruitment Drive'}
+              </h3>
               <p className="text-xs text-slate-400">Configure cutoff criteria for a company placement visit</p>
             </div>
           </div>
@@ -106,7 +135,7 @@ export default function AddCompanyModal({ onClose, onSuccess }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-3 gap-4">
             <div>
               <label className="text-xs text-slate-300 font-semibold block mb-1">Drive Tier</label>
               <select
@@ -116,11 +145,11 @@ export default function AddCompanyModal({ onClose, onSuccess }) {
               >
                 <option value="Super Dream">Super Dream (&gt;= 15 LPA)</option>
                 <option value="Dream">Dream (7 - 15 LPA)</option>
-                <option value="Core/Regular">Core / Mass Recruiters (&lt; 7 LPA)</option>
+                <option value="Core/Regular">Core (&lt; 7 LPA)</option>
               </select>
             </div>
             <div>
-              <label className="text-xs text-slate-300 font-semibold block mb-1">Package (CTC in LPA) *</label>
+              <label className="text-xs text-slate-300 font-semibold block mb-1">Package (LPA) *</label>
               <input
                 type="number"
                 step="0.5"
@@ -129,6 +158,18 @@ export default function AddCompanyModal({ onClose, onSuccess }) {
                 onChange={(e) => setFormData({ ...formData, package_lpa: e.target.value })}
                 className="w-full bg-slate-800 text-xs text-slate-200 px-3 py-2 rounded-xl border border-slate-700 focus:outline-none"
               />
+            </div>
+            <div>
+              <label className="text-xs text-slate-300 font-semibold block mb-1">Drive Status</label>
+              <select
+                value={formData.status}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                className="w-full bg-slate-800 text-xs text-slate-200 px-3 py-2 rounded-xl border border-slate-700 focus:outline-none"
+              >
+                <option value="Upcoming">Upcoming</option>
+                <option value="Ongoing">Ongoing</option>
+                <option value="Completed">Completed</option>
+              </select>
             </div>
           </div>
 
@@ -225,7 +266,7 @@ export default function AddCompanyModal({ onClose, onSuccess }) {
               disabled={loading}
               className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold shadow-md shadow-indigo-600/20 transition-all flex items-center gap-2"
             >
-              {loading ? 'Creating...' : 'Save Recruitment Drive'}
+              {loading ? 'Saving...' : isEditing ? 'Update Drive' : 'Save Recruitment Drive'}
             </button>
           </div>
         </form>

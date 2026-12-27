@@ -7,12 +7,59 @@ export const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 15000,
+  timeout: 35000,
 });
+
+// Attach JWT token if signed in
+api.interceptors.request.use((config) => {
+  try {
+    const saved = localStorage.getItem('campus_placement_user');
+    if (saved) {
+      const user = JSON.parse(saved);
+      if (user?.token) {
+        config.headers.Authorization = `Bearer ${user.token}`;
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return config;
+});
+
+// Resilient retry on transient cold-start / network errors for idempotent GET requests
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const config = error.config;
+    if (
+      config &&
+      config.method === 'get' &&
+      !config._retried &&
+      (!error.response || error.response.status >= 502)
+    ) {
+      config._retried = true;
+      await new Promise((r) => setTimeout(r, 1200));
+      return api(config);
+    }
+    return Promise.reject(error);
+  }
+);
+
+// Health
+export const checkBackendHealth = async () => {
+  const baseRoot = API_BASE_URL.replace(/\/api\/?$/, '');
+  const res = await axios.get(`${baseRoot}/health`, { timeout: 15000 });
+  return res.data;
+};
 
 // Analytics
 export const getAnalyticsSummary = async () => {
   const res = await api.get('/analytics/summary');
+  return res.data;
+};
+
+export const getStudentInsights = async (studentId) => {
+  const res = await api.get(`/analytics/student-insights/${studentId}`);
   return res.data;
 };
 
@@ -52,6 +99,7 @@ export const uploadStudentsCsv = async (file) => {
 };
 
 export const getSampleCsvUrl = () => `${API_BASE_URL}/students/sample-csv/download`;
+export const getAllStudentsCsvUrl = () => `${API_BASE_URL}/students/export-csv`;
 
 // Companies
 export const getCompanies = async (params = {}) => {
@@ -61,6 +109,11 @@ export const getCompanies = async (params = {}) => {
 
 export const createCompanyDrive = async (data) => {
   const res = await api.post('/companies', data);
+  return res.data;
+};
+
+export const updateCompanyDrive = async (id, data) => {
+  const res = await api.put(`/companies/${id}`, data);
   return res.data;
 };
 
@@ -112,11 +165,6 @@ export const registerStudent = async (studentData) => {
   return res.data;
 };
 
-export const getDemoCredentials = async () => {
-  const res = await api.get('/auth/demo-credentials');
-  return res.data;
-};
-
 // Drive Applications
 export const applyToDrive = async (studentId, companyDriveId) => {
   const res = await api.post('/applications/apply', {
@@ -136,9 +184,21 @@ export const getCompanyApplicants = async (companyId) => {
   return res.data;
 };
 
+export const updateApplicationStatus = async (applicationId, status, notes = '') => {
+  const res = await api.patch(`/applications/${applicationId}/status`, {
+    status,
+    notes,
+  });
+  return res.data;
+};
+
+export const withdrawApplication = async (applicationId) => {
+  const res = await api.delete(`/applications/${applicationId}`);
+  return res.data;
+};
+
 // What-If AI Career Simulator
 export const runWhatIfSimulation = async (payload) => {
   const res = await api.post('/eligibility/what-if-simulator', payload);
   return res.data;
 };
-

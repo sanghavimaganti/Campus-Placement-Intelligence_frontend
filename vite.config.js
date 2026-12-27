@@ -7,5 +7,16 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true
+  },
+  build: {
+    chunkSizeWarningLimit: 800,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'charts-vendor': ['recharts'],
+          'icons-vendor': ['lucide-react']
+        }
+      }
+    }
   }
 })

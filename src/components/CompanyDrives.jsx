@@ -1,24 +1,44 @@
 import React, { useState } from 'react';
-import { 
-  Building2, 
-  Briefcase, 
-  Calendar, 
-  Award, 
-  CheckCircle, 
-  Plus, 
+import {
+  Building2,
+  Briefcase,
+  Calendar,
+  Plus,
   ArrowRight,
-  Sparkles,
-  Layers,
-  Users
+  Users,
+  Edit3,
+  Trash2
 } from 'lucide-react';
+import { deleteCompanyDrive } from '../api/client';
 
-export default function CompanyDrives({ companies, onScreenCompany, onOpenAddCompany, onViewApplicants, currentUser }) {
+export default function CompanyDrives({
+  companies,
+  onScreenCompany,
+  onOpenAddCompany,
+  onEditCompany,
+  onRefresh,
+  onViewApplicants,
+  currentUser
+}) {
   const [filterTier, setFilterTier] = useState('All');
+  const [deletingId, setDeletingId] = useState(null);
 
   const filtered = companies.filter((c) => {
     if (filterTier === 'All') return true;
     return c.tier === filterTier;
   });
+
+  const handleDelete = async (company) => {
+    setDeletingId(company.id);
+    try {
+      await deleteCompanyDrive(company.id);
+      if (onRefresh) onRefresh();
+    } catch (err) {
+      console.error('Failed to delete drive:', err);
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const getTierBadge = (tier) => {
     switch (tier) {
@@ -45,7 +65,7 @@ export default function CompanyDrives({ companies, onScreenCompany, onOpenAddCom
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="flex bg-slate-800 p-1 rounded-xl border border-slate-700">
             {['All', 'Super Dream', 'Dream', 'Core/Regular'].map((t) => (
               <button
@@ -62,13 +82,15 @@ export default function CompanyDrives({ companies, onScreenCompany, onOpenAddCom
             ))}
           </div>
 
-          <button
-            onClick={onOpenAddCompany}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-all shadow-md shadow-indigo-600/20"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Drive</span>
-          </button>
+          {currentUser?.role === 'admin' && (
+            <button
+              onClick={onOpenAddCompany}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-all shadow-md shadow-indigo-600/20"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Drive</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -80,7 +102,7 @@ export default function CompanyDrives({ companies, onScreenCompany, onOpenAddCom
             className="group relative bg-slate-900/80 border border-slate-800 hover:border-slate-700 rounded-2xl p-6 backdrop-blur-sm transition-all duration-300 hover:shadow-2xl flex flex-col justify-between"
           >
             <div>
-              {/* Card Header: Name, Tier, Status */}
+              {/* Card Header */}
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="text-lg font-bold text-white group-hover:text-indigo-400 transition-colors">
@@ -109,7 +131,7 @@ export default function CompanyDrives({ companies, onScreenCompany, onOpenAddCom
               <div className="mt-4 space-y-2 text-xs border-t border-slate-800/80 pt-3">
                 <div className="flex justify-between text-slate-400">
                   <span>CGPA Cutoff:</span>
-                  <span className="font-semibold text-slate-200">≥ {company.min_cgpa.toFixed(1)}</span>
+                  <span className="font-semibold text-slate-200">≥ {Number(company.min_cgpa).toFixed(1)}</span>
                 </div>
                 <div className="flex justify-between text-slate-400">
                   <span>10th / 12th Cutoff:</span>
@@ -165,14 +187,31 @@ export default function CompanyDrives({ companies, onScreenCompany, onOpenAddCom
               </button>
 
               {currentUser?.role === 'admin' && (
-                <button
-                  onClick={() => onViewApplicants && onViewApplicants(company.id)}
-                  className="flex items-center justify-center gap-1 py-2.5 px-3 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-xs font-semibold transition-all"
-                  title="View registered student applicants"
-                >
-                  <Users className="w-3.5 h-3.5" />
-                  <span>Applicants</span>
-                </button>
+                <>
+                  <button
+                    onClick={() => onViewApplicants && onViewApplicants(company.id)}
+                    className="flex items-center justify-center gap-1 py-2.5 px-3 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-xs font-semibold transition-all"
+                    title="View & manage student applicants"
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    <span>Applicants</span>
+                  </button>
+                  <button
+                    onClick={() => onEditCompany && onEditCompany(company)}
+                    className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-all"
+                    title="Edit drive criteria"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => handleDelete(company)}
+                    disabled={deletingId === company.id}
+                    className="p-2.5 rounded-xl bg-rose-950/30 hover:bg-rose-900/50 text-rose-400 border border-rose-500/30 transition-all disabled:opacity-50"
+                    title="Delete drive"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </>
               )}
             </div>
           </div>

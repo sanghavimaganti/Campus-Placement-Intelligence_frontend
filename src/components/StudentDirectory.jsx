@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { Users, Search, Filter, Eye, Award } from 'lucide-react';
+import { Users, Search, Eye, UserPlus, Download, Trash2 } from 'lucide-react';
+import { deleteStudent, getAllStudentsCsvUrl } from '../api/client';
 
-export default function StudentDirectory({ students, onSelectStudent }) {
+export default function StudentDirectory({ students, onSelectStudent, onOpenAddStudent, onRefresh, currentUser }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDept, setSelectedDept] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
+  const [deletingId, setDeletingId] = useState(null);
 
   const filtered = students.filter((s) => {
     if (selectedDept !== 'All' && s.department !== selectedDept) return false;
@@ -17,6 +19,19 @@ export default function StudentDirectory({ students, onSelectStudent }) {
     }
     return true;
   });
+
+  const handleDelete = async (e, studentId) => {
+    e.stopPropagation();
+    setDeletingId(studentId);
+    try {
+      await deleteStudent(studentId);
+      if (onRefresh) onRefresh();
+    } catch (err) {
+      console.error('Failed to delete student:', err);
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const getStatusBadge = (status) => {
     switch (status) {
@@ -43,8 +58,8 @@ export default function StudentDirectory({ students, onSelectStudent }) {
           </p>
         </div>
 
-        {/* Filter bars */}
-        <div className="flex flex-wrap items-center gap-3">
+        {/* Filter bars & Actions */}
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative min-w-[200px]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -80,6 +95,26 @@ export default function StudentDirectory({ students, onSelectStudent }) {
             <option value="Placed">Placed</option>
             <option value="Dream Placed">Dream Placed</option>
           </select>
+
+          <a
+            href={getAllStudentsCsvUrl()}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition-all"
+          >
+            <Download className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Export CSV</span>
+          </a>
+
+          {currentUser?.role === 'admin' && onOpenAddStudent && (
+            <button
+              onClick={onOpenAddStudent}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-all shadow-md shadow-emerald-600/20"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Add Student</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -97,7 +132,7 @@ export default function StudentDirectory({ students, onSelectStudent }) {
                 <th className="px-5 py-3.5">Active Backlogs</th>
                 <th className="px-5 py-3.5">Readiness Score</th>
                 <th className="px-5 py-3.5">Placement Status</th>
-                <th className="px-5 py-3.5 text-right">Action</th>
+                <th className="px-5 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
@@ -127,10 +162,10 @@ export default function StudentDirectory({ students, onSelectStudent }) {
                       </span>
                     </td>
                     <td className="px-5 py-3.5 font-bold text-slate-100">
-                      {s.cgpa.toFixed(2)}
+                      {Number(s.cgpa).toFixed(2)}
                     </td>
                     <td className="px-5 py-3.5 text-slate-400">
-                      {s.tenth_percentage.toFixed(0)}% / {s.twelfth_percentage.toFixed(0)}%
+                      {Number(s.tenth_percentage).toFixed(0)}% / {Number(s.twelfth_percentage).toFixed(0)}%
                     </td>
                     <td className="px-5 py-3.5">
                       <span
@@ -165,16 +200,28 @@ export default function StudentDirectory({ students, onSelectStudent }) {
                       )}
                     </td>
                     <td className="px-5 py-3.5 text-right">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectStudent(s.id);
-                        }}
-                        className="p-1.5 rounded-lg bg-slate-800 hover:bg-indigo-600 text-slate-400 hover:text-white transition-all"
-                        title="View Full Profile"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectStudent(s.id);
+                          }}
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-indigo-600 text-slate-400 hover:text-white transition-all"
+                          title="View Full Profile"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                        {currentUser?.role === 'admin' && (
+                          <button
+                            onClick={(e) => handleDelete(e, s.id)}
+                            disabled={deletingId === s.id}
+                            className="p-1.5 rounded-lg bg-rose-950/30 hover:bg-rose-900/60 text-rose-400 border border-rose-500/20 transition-all disabled:opacity-50"
+                            title="Delete Student"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))

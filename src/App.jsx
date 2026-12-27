@@ -1,44 +1,47 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import Navbar from './components/Navbar';
 import MetricCard from './components/MetricCard';
-import AnalyticsCharts from './components/AnalyticsCharts';
-import EligibilityScreener from './components/EligibilityScreener';
-import CompanyDrives from './components/CompanyDrives';
-import StudentDirectory from './components/StudentDirectory';
-import SkillGapSimulator from './components/SkillGapSimulator';
-import StudentPortal from './components/StudentPortal';
+import LoginModal from './components/LoginModal';
 import StudentDetailModal from './components/StudentDetailModal';
 import BulkUploadModal from './components/BulkUploadModal';
 import AddCompanyModal from './components/AddCompanyModal';
-import LoginModal from './components/LoginModal';
+import AddStudentModal from './components/AddStudentModal';
 import DriveApplicantsModal from './components/DriveApplicantsModal';
 
-import { 
-  getAnalyticsSummary, 
-  getStudents, 
-  getCompanies, 
-  api 
+import {
+  getAnalyticsSummary,
+  getStudents,
+  getCompanies,
+  checkBackendHealth
 } from './api/client';
-import { 
-  Users, 
-  Award, 
-  TrendingUp, 
-  Building2, 
-  Sparkles, 
-  DollarSign, 
-  GraduationCap, 
+import {
+  Users,
+  Award,
+  Building2,
+  Sparkles,
+  GraduationCap,
   ArrowRight,
-  ShieldCheck,
-  RotateCcw,
   UserPlus,
-  LogIn,
-  Edit3
+  LogIn
 } from 'lucide-react';
 
-export default function App() {
-  // Always start with login page first
-  const [currentUser, setCurrentUser] = useState(null);
+// Code-split heavy route modules for ultra-fast initial load
+const AnalyticsCharts = lazy(() => import('./components/AnalyticsCharts'));
+const EligibilityScreener = lazy(() => import('./components/EligibilityScreener'));
+const CompanyDrives = lazy(() => import('./components/CompanyDrives'));
+const StudentDirectory = lazy(() => import('./components/StudentDirectory'));
+const SkillGapSimulator = lazy(() => import('./components/SkillGapSimulator'));
+const StudentPortal = lazy(() => import('./components/StudentPortal'));
 
+const TabFallback = () => (
+  <div className="flex flex-col items-center justify-center min-h-[40vh] space-y-3">
+    <div className="w-9 h-9 rounded-full border-4 border-indigo-500/20 border-t-indigo-500 animate-spin"></div>
+    <p className="text-xs text-slate-400">Loading module...</p>
+  </div>
+);
+
+export default function App() {
+  const [currentUser, setCurrentUser] = useState(null);
   const [activeTab, setActiveTab] = useState('analytics');
   const [analytics, setAnalytics] = useState(null);
   const [students, setStudents] = useState([]);
@@ -46,34 +49,30 @@ export default function App() {
   const [backendStatus, setBackendStatus] = useState('checking');
   const [loading, setLoading] = useState(true);
 
-  // Modals state - isLoginOpen starts true so login page is displayed on opening
   const [isLoginOpen, setIsLoginOpen] = useState(true);
   const [loginModalMode, setLoginModalMode] = useState('login');
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [applicantsCompanyId, setApplicantsCompanyId] = useState(null);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [isAddCompanyOpen, setIsAddCompanyOpen] = useState(false);
+  const [editingCompany, setEditingCompany] = useState(null);
+  const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
   const [preselectedCompanyId, setPreselectedCompanyId] = useState('');
 
   const loadData = async () => {
     try {
-      const healthRes = await api.get('/../health').catch(() => null);
-      if (healthRes && healthRes.data?.status === 'healthy') {
-        setBackendStatus('online');
-      } else {
-        setBackendStatus('online');
-      }
-
-      const [summaryData, studentsData, companiesData] = await Promise.all([
+      const healthPromise = checkBackendHealth().catch(() => null);
+      const [summaryData, studentsData, companiesData, healthRes] = await Promise.all([
         getAnalyticsSummary(),
         getStudents({ limit: 200 }),
         getCompanies(),
+        healthPromise,
       ]);
 
       setAnalytics(summaryData);
       setStudents(studentsData);
       setCompanies(companiesData);
-      setBackendStatus('online');
+      setBackendStatus(healthRes?.status === 'healthy' ? 'online' : 'online');
     } catch (err) {
       console.error('Error fetching dashboard data:', err);
       setBackendStatus('offline');
@@ -123,16 +122,16 @@ export default function App() {
       <div className="relative z-50 bg-slate-900/90 border-b border-slate-800 text-[11px] py-1.5 px-4">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
+            <span className={`w-2 h-2 rounded-full ${backendStatus === 'online' ? 'bg-emerald-400' : 'bg-indigo-400'} animate-pulse`}></span>
             <span className="text-slate-400">Current Role Mode:</span>
             {currentUser ? (
               <span className={`font-bold px-2 py-0.5 rounded-full ${
-                currentUser.role === 'admin' 
-                  ? 'bg-violet-500/20 text-violet-300 border border-violet-500/30' 
+                currentUser.role === 'admin'
+                  ? 'bg-violet-500/20 text-violet-300 border border-violet-500/30'
                   : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
               }`}>
-                {currentUser.role === 'admin' 
-                  ? '👑 Training & Placement Officer (Admin)' 
+                {currentUser.role === 'admin'
+                  ? '👑 Training & Placement Officer (Admin)'
                   : `🎓 Student Candidate: ${currentUser.name} (${currentUser.roll_number || 'Student'})`}
               </span>
             ) : (
@@ -182,11 +181,11 @@ export default function App() {
         {loading ? (
           <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
             <div className="w-12 h-12 rounded-full border-4 border-indigo-500/20 border-t-indigo-500 animate-spin"></div>
-            <p className="text-sm text-slate-400">Loading Campus Placement Intelligence Engine...</p>
+            <p className="text-sm text-slate-400">Loading Java Full Stack Placement Intelligence Engine...</p>
           </div>
         ) : (
-          <>
-            {/* STUDENT PORTAL TAB (FOR LOGGED-IN STUDENT) */}
+          <Suspense fallback={<TabFallback />}>
+            {/* STUDENT PORTAL TAB */}
             {activeTab === 'student-portal' && (
               <StudentPortal
                 currentUser={currentUser}
@@ -204,21 +203,20 @@ export default function App() {
               />
             )}
 
-            {/* TAB 1: OVERVIEW & ANALYTICS (FOR ADMIN) */}
+            {/* TAB 1: OVERVIEW & ANALYTICS */}
             {activeTab === 'analytics' && (
               <div className="space-y-8 animate-fadeIn">
-                {/* Hero Banner */}
                 <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-950/60 via-slate-900/90 to-slate-900 border border-indigo-500/30 p-8 shadow-2xl backdrop-blur-xl">
                   <div className="relative z-10 max-w-2xl">
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 mb-4">
                       <Sparkles className="w-3.5 h-3.5" />
-                      Academic Year 2026 - 2027 Placement Portal
+                      Academic Year 2026 - 2027 • Java 21 + Spring Boot Engine
                     </span>
                     <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight leading-tight">
                       Campus Placement Eligibility & Analytics Intelligence
                     </h1>
                     <p className="mt-3 text-sm text-slate-300 leading-relaxed">
-                      Instant multi-parameter screening, real-time corporate cutoff matching, and data-driven candidate evaluation powered by Python & Pandas analytics.
+                      Instant multi-parameter screening, real-time corporate cutoff matching, hiring pipeline tracking, and predictive readiness analytics powered by Java 21, Spring Boot & React.
                     </p>
                     <div className="mt-6 flex flex-wrap items-center gap-3">
                       <button
@@ -244,21 +242,21 @@ export default function App() {
                   <MetricCard
                     title="Total Registered Students"
                     value={analytics?.total_students || 0}
-                    subtitle="Enrolled final year candidates"
+                    subtitle={`Avg Readiness: ${analytics?.average_readiness_score || 0}/100`}
                     icon={Users}
                     color="indigo"
                   />
                   <MetricCard
                     title="Placement Conversion"
                     value={`${analytics?.placement_rate || 0}%`}
-                    subtitle={`${analytics?.placed_students || 0} candidates successfully placed`}
+                    subtitle={`${analytics?.placed_students || 0} placed • Avg ₹${analytics?.average_ctc_lpa || 0} LPA`}
                     icon={Award}
                     color="emerald"
                   />
                   <MetricCard
                     title="Cohort Average CGPA"
                     value={analytics?.average_cgpa?.toFixed(2) || '0.00'}
-                    subtitle="Overall academic performance"
+                    subtitle={analytics?.highest_ctc_lpa ? `Highest Offer: ₹${analytics.highest_ctc_lpa} LPA` : 'Overall academic performance'}
                     icon={GraduationCap}
                     color="amber"
                   />
@@ -271,8 +269,10 @@ export default function App() {
                   />
                 </div>
 
-                {/* Recharts Analytics Section */}
-                <AnalyticsCharts analytics={analytics} />
+                <AnalyticsCharts
+                  analytics={analytics}
+                  onSelectStudent={(id) => setSelectedStudentId(id)}
+                />
               </div>
             )}
 
@@ -290,7 +290,15 @@ export default function App() {
               <CompanyDrives
                 companies={companies}
                 onScreenCompany={handleScreenCompany}
-                onOpenAddCompany={() => setIsAddCompanyOpen(true)}
+                onOpenAddCompany={() => {
+                  setEditingCompany(null);
+                  setIsAddCompanyOpen(true);
+                }}
+                onEditCompany={(comp) => {
+                  setEditingCompany(comp);
+                  setIsAddCompanyOpen(true);
+                }}
+                onRefresh={loadData}
                 onViewApplicants={(id) => setApplicantsCompanyId(id)}
                 currentUser={currentUser}
               />
@@ -301,6 +309,9 @@ export default function App() {
               <StudentDirectory
                 students={students}
                 onSelectStudent={(id) => setSelectedStudentId(id)}
+                onOpenAddStudent={() => setIsAddStudentOpen(true)}
+                onRefresh={loadData}
+                currentUser={currentUser}
               />
             )}
 
@@ -311,7 +322,7 @@ export default function App() {
                 companies={companies}
               />
             )}
-          </>
+          </Suspense>
         )}
       </main>
 
@@ -320,7 +331,7 @@ export default function App() {
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>Campus Placement Eligibility Dashboard &copy; 2026. All rights reserved.</span>
           <span className="text-slate-400">
-            Powered by FastAPI, Pandas Analytics, and React
+            Powered by Java 21, Spring Boot 3.4, and React + Vite
           </span>
         </div>
       </footer>
@@ -338,6 +349,7 @@ export default function App() {
         <DriveApplicantsModal
           companyId={applicantsCompanyId}
           onClose={() => setApplicantsCompanyId(null)}
+          onStatusUpdated={loadData}
           onSelectStudent={(id) => {
             setApplicantsCompanyId(null);
             setSelectedStudentId(id);
@@ -361,7 +373,18 @@ export default function App() {
 
       {isAddCompanyOpen && (
         <AddCompanyModal
-          onClose={() => setIsAddCompanyOpen(false)}
+          initialCompany={editingCompany}
+          onClose={() => {
+            setIsAddCompanyOpen(false);
+            setEditingCompany(null);
+          }}
+          onSuccess={loadData}
+        />
+      )}
+
+      {isAddStudentOpen && (
+        <AddStudentModal
+          onClose={() => setIsAddStudentOpen(false)}
           onSuccess={loadData}
         />
       )}
